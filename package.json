@@ -1,0 +1,46 @@
+{
+  "name": "@interfacedelta/tollbooth",
+  "version": "0.1.0",
+  "description": "Zero-dependency standalone edge HTML scraper shield and two-tier (free commerce + x402 metered knowledge) Streamable HTTP MCP server for publishers and merchants.",
+  "license": "UNLICENSED",
+  "private": true,
+  "author": "InterfaceDelta, Inc. (https://interfacedelta.com)",
+  "homepage": "https://interfacedelta.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/interface-delta/tollbooth.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "tollbooth": "bin/tollbooth.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./node-proxy": {
+      "types": "./dist/node-proxy.d.ts",
+      "import": "./dist/node-proxy.js"
+    }
+  },
+  "files": [
+    "bin/",
+    "dist/",
+    "examples/",
+    "ARCHITECTURE.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.ts",
+    "benchmark": "node examples/meandqi-benchmark/run.mjs --verify",
+    "dogfood": "node examples/live-dogfood/run.mjs"
+  }
+}
