@@ -1,0 +1,34 @@
+name = "agent-tollbooth"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+
+# Zero Node.js polyfills required — @interfacedelta/tollbooth runs on pure Web Standards.
+#
+# Option A (Recommended): Attach directly to your Cloudflare Zone route.
+# Leave TOLLBOOTH_UPSTREAM_ORIGIN unset so human visitors and classic search
+# engines pass straight through to your existing origin automatically.
+#
+# routes = [
+#   { pattern = "yourdomain.com/*", zone_name = "yourdomain.com" }
+# ]
+#
+# Option B: Deploy on *.workers.dev and point TOLLBOOTH_UPSTREAM_ORIGIN at your
+# existing website origin for side-by-side testing before switching DNS/routes.
+
+[vars]
+TOLLBOOTH_PUBLIC_ORIGIN = "https://yourdomain.com"
+TOLLBOOTH_PUBLISHER_NAME = "Your Site Name"
+TOLLBOOTH_GOVERNANCE_URL = "https://yourdomain.com/terms"
+TOLLBOOTH_PAY_TO = "0x000000000000000000000000000000000000dEaD"
+TOLLBOOTH_NETWORK = "eip155:8453"
+TOLLBOOTH_ASSET = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+TOLLBOOTH_AMOUNT_ATOMIC = "2000"
+TOLLBOOTH_MAX_UNCACHED_HTML_PAGES = "15"
+TOLLBOOTH_BEHAVIORAL_WINDOW_MS = "60000"
+TOLLBOOTH_AUGMENT_ROBOTS_TXT = "true"
+# Uncomment for Option B (*.workers.dev proxy mode):
+# TOLLBOOTH_UPSTREAM_ORIGIN = "https://origin.yourdomain.com"
+
+# Store secrets via `wrangler secret put` — NEVER commit real secrets to wrangler.toml:
+#   wrangler secret put TOLLBOOTH_RECEIPT_HMAC_SECRET
+#   wrangler secret put TOLLBOOTH_ISSUED_KEYS_JSON

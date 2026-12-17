@@ -27,7 +27,7 @@ try {
       await res.arrayBuffer();
       if (res.status === 402) blocked += 1;
     }
-    const sig = createSignedX402PaymentHeader({
+    const sig = await createSignedX402PaymentHeader({
       payer: '0xAgentBuyer',
       resource: 'https://meandqi.example.org/mcp#read_knowledge_monograph:acupuncture-for-migraines',
       amountAtomic: '2000',

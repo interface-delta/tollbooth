@@ -1,9 +1,92 @@
-import {
-  createHash,
-  createHmac,
-  randomUUID,
-  timingSafeEqual,
-} from 'node:crypto';
+const UTF8_ENCODER = new TextEncoder();
+const UTF8_DECODER = new TextDecoder();
+
+function bytesToHex(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += bytes[i]!.toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
+function hexToBytes(hex: string): Uint8Array<ArrayBuffer> | null {
+  if (hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) {
+    return null;
+  }
+  const out = new Uint8Array(new ArrayBuffer(hex.length / 2));
+  for (let i = 0; i < out.length; i += 1) {
+    out[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function encodeBase64Utf8(value: string): string {
+  const bytes = UTF8_ENCODER.encode(value);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
+}
+
+function decodeBase64Utf8(base64: string): string {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return UTF8_DECODER.decode(bytes);
+}
+
+function utf8ByteLength(value: string): number {
+  return UTF8_ENCODER.encode(value).byteLength;
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    UTF8_ENCODER.encode(value),
+  );
+  return bytesToHex(new Uint8Array(digest));
+}
+
+async function importHmacKey(secret: string, usage: 'sign' | 'verify') {
+  return crypto.subtle.importKey(
+    'raw',
+    UTF8_ENCODER.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    [usage],
+  );
+}
+
+async function hmacSha256Hex(secret: string, message: string): Promise<string> {
+  const key = await importHmacKey(secret, 'sign');
+  const sig = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    UTF8_ENCODER.encode(message),
+  );
+  return bytesToHex(new Uint8Array(sig));
+}
+
+async function verifyHmacSha256Hex(
+  secret: string,
+  message: string,
+  signatureHex: string,
+): Promise<boolean> {
+  const sigBytes = hexToBytes(signatureHex);
+  if (!sigBytes || sigBytes.byteLength !== 32) return false;
+  const key = await importHmacKey(secret, 'verify');
+  return crypto.subtle.verify(
+    'HMAC',
+    key,
+    sigBytes,
+    UTF8_ENCODER.encode(message),
+  );
+}
 
 export const TOLLBOOTH_MCP_PROTOCOL_VERSION = '2025-06-18' as const;
 export const TOLLBOOTH_SUPPORTED_MCP_VERSIONS = [
@@ -78,6 +161,12 @@ export interface TollboothConfig {
   readonly verifyPayment?: (
     input: PaymentVerificationInput,
   ) => Promise<PaymentVerificationResult> | PaymentVerificationResult;
+  readonly consumeAgentKey?: (input: {
+    readonly token: string;
+    readonly resource: string;
+  }) =>
+    | Promise<{ readonly valid: boolean; readonly remainingQuota?: number }>
+    | { readonly valid: boolean; readonly remainingQuota?: number };
   /** Behavioral circuit-breaker: distinct uncached HTML paths per window from one IP before 402 gate trips. */
   readonly maxUncachedHtmlPagesPerWindow?: number;
   readonly behavioralWindowMs?: number;
@@ -119,7 +208,7 @@ function isClassicSearchOrPreviewBot(userAgent: string | null): boolean {
  * Mint a signed x402 payment payload header (`PAYMENT-SIGNATURE`) compatible
  * with the built-in standalone HMAC receipt verifier.
  */
-export function createSignedX402PaymentHeader(input: {
+export async function createSignedX402PaymentHeader(input: {
   readonly payer: string;
   readonly resource: string;
   readonly amountAtomic: string;
@@ -128,14 +217,12 @@ export function createSignedX402PaymentHeader(input: {
   readonly nonce?: string;
   readonly issuedAtUnix?: number;
   readonly secret: string;
-}): string {
-  const nonce = input.nonce ?? randomUUID();
+}): Promise<string> {
+  const nonce = input.nonce ?? crypto.randomUUID();
   const issuedAtUnix = input.issuedAtUnix ?? Math.floor(Date.now() / 1000);
   const canonical = `${input.payer}|${input.resource}|${input.amountAtomic}|${input.payTo}|${input.network}|${nonce}|${issuedAtUnix}`;
-  const mac = createHmac('sha256', input.secret)
-    .update(canonical)
-    .digest('hex');
-  return Buffer.from(
+  const mac = await hmacSha256Hex(input.secret, canonical);
+  return encodeBase64Utf8(
     JSON.stringify({
       x402Version: 2,
       scheme: 'exact',
@@ -148,8 +235,7 @@ export function createSignedX402PaymentHeader(input: {
       issuedAtUnix,
       signature: mac,
     }),
-    'utf8',
-  ).toString('base64');
+  );
 }
 
 type IpSweepState = {
@@ -162,6 +248,7 @@ export class AgentTollbooth {
   private readonly config: TollboothConfig;
   private readonly origin: string;
   private readonly usedNonces = new Map<string, number>();
+  private readonly inFlightNonces = new Set<string>();
   private readonly maxTrackedNonces: number;
   private readonly keyRemaining = new Map<string, number>();
   private readonly ipStates = new Map<string, IpSweepState>();
@@ -220,7 +307,8 @@ export class AgentTollbooth {
 
     if (
       (method === 'GET' || method === 'HEAD') &&
-      pathname === '/mcp/server-card'
+      (pathname === '/mcp/server-card' ||
+        pathname === '/.well-known/mcp/server-card.json')
     ) {
       return this.jsonResponse(request, this.buildServerCard(), {
         contentType: 'application/mcp-server-card+json; charset=utf-8',
@@ -349,10 +437,7 @@ export class AgentTollbooth {
     reason: 'named_scraper' | 'uncached_html_sweep',
   ): Response {
     const challenge = this.x402ChallengeObject(`${this.origin}${pathname}`);
-    const encodedChallenge = Buffer.from(
-      JSON.stringify(challenge),
-      'utf8',
-    ).toString('base64');
+    const encodedChallenge = encodeBase64Utf8(JSON.stringify(challenge));
     const bodyText = JSON.stringify({
       error: 'AGENT_INTERFACE_REQUIRED',
       reason,
@@ -364,7 +449,7 @@ export class AgentTollbooth {
       accepts: challenge.accepts,
     });
     const bytes =
-      request.method.toUpperCase() === 'HEAD' ? 0 : Buffer.byteLength(bodyText);
+      request.method.toUpperCase() === 'HEAD' ? 0 : utf8ByteLength(bodyText);
     this.metrics.edgeGateBytesSent += bytes;
     return new Response(
       request.method.toUpperCase() === 'HEAD' ? null : bodyText,
@@ -795,7 +880,7 @@ export class AgentTollbooth {
         });
       }
       this.metrics.directCheckoutsCreated += 1;
-      const sessionId = `chk_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+      const sessionId = `chk_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
       const checkoutUrl = `${this.origin}/checkout/${sessionId}?utm_source=agent_tollbooth&utm_medium=mcp`;
       const payload = {
         sessionId,
@@ -871,14 +956,30 @@ export class AgentTollbooth {
       const authHeader = request.headers.get('authorization');
       if (authHeader?.toLowerCase().startsWith('bearer ')) {
         const bearerToken = authHeader.slice(7).trim();
-        const remaining = this.keyRemaining.get(bearerToken);
-        if (remaining !== undefined && remaining > 0) {
-          this.keyRemaining.set(bearerToken, remaining - 1);
-          this.metrics.mcpKeyedMonographsServed += 1;
-          return this.monographSuccessResponse(id, monograph, {
-            settlement: 'agent_key',
-            remainingQuota: remaining - 1,
+        if (this.config.consumeAgentKey) {
+          const keyResult = await this.config.consumeAgentKey({
+            token: bearerToken,
+            resource,
           });
+          if (keyResult.valid) {
+            this.metrics.mcpKeyedMonographsServed += 1;
+            return this.monographSuccessResponse(id, monograph, {
+              settlement: 'agent_key',
+              ...(keyResult.remainingQuota !== undefined
+                ? { remainingQuota: keyResult.remainingQuota }
+                : {}),
+            });
+          }
+        } else {
+          const remaining = this.keyRemaining.get(bearerToken);
+          if (remaining !== undefined && remaining > 0) {
+            this.keyRemaining.set(bearerToken, remaining - 1);
+            this.metrics.mcpKeyedMonographsServed += 1;
+            return this.monographSuccessResponse(id, monograph, {
+              settlement: 'agent_key',
+              remainingQuota: remaining - 1,
+            });
+          }
         }
       }
 
@@ -894,7 +995,7 @@ export class AgentTollbooth {
         if (verification.valid) {
           this.metrics.mcpPaidMonographsServed += 1;
           this.metrics.atomicRevenueEarned += BigInt(verification.amountAtomic);
-          const receipt = Buffer.from(
+          const receipt = encodeBase64Utf8(
             JSON.stringify({
               x402Version: 2,
               settled: true,
@@ -903,8 +1004,7 @@ export class AgentTollbooth {
               amount: verification.amountAtomic,
               network: this.config.pricing.network,
             }),
-            'utf8',
-          ).toString('base64');
+          );
           return this.monographSuccessResponse(
             id,
             monograph,
@@ -921,10 +1021,7 @@ export class AgentTollbooth {
       // 3. Issue HTTP 402 x402Version 2 challenge.
       this.metrics.mcpPaidChallengesIssued += 1;
       const challenge = this.x402ChallengeObject(resource);
-      const encodedChallenge = Buffer.from(
-        JSON.stringify(challenge),
-        'utf8',
-      ).toString('base64');
+      const encodedChallenge = encodeBase64Utf8(JSON.stringify(challenge));
       return new Response(
         JSON.stringify({
           jsonrpc: '2.0',
@@ -1007,9 +1104,10 @@ export class AgentTollbooth {
 
     let decoded: Record<string, unknown>;
     try {
-      decoded = JSON.parse(
-        Buffer.from(signatureHeader, 'base64').toString('utf8'),
-      ) as Record<string, unknown>;
+      decoded = JSON.parse(decodeBase64Utf8(signatureHeader)) as Record<
+        string,
+        unknown
+      >;
     } catch {
       return { valid: false, reason: 'MALFORMED_PAYMENT_HEADER' };
     }
@@ -1055,24 +1153,34 @@ export class AgentTollbooth {
     }
 
     const existingExpiry = this.usedNonces.get(nonce);
-    if (existingExpiry !== undefined && existingExpiry > nowUnix) {
+    if (
+      (existingExpiry !== undefined && existingExpiry > nowUnix) ||
+      this.inFlightNonces.has(nonce)
+    ) {
       return { valid: false, reason: 'REPLAYED_NONCE' };
     }
     if (existingExpiry !== undefined) {
       this.usedNonces.delete(nonce);
     }
 
-    const canonical = `${payer}|${signedResource}|${amount}|${payTo}|${network}|${nonce}|${issuedAtUnix}`;
-    const expectedHex = createHmac('sha256', secret)
-      .update(canonical)
-      .digest('hex');
-    const actualBuf = Buffer.from(signature, 'utf8');
-    const expectedBuf = Buffer.from(expectedHex, 'utf8');
-    if (
-      actualBuf.length !== expectedBuf.length ||
-      !timingSafeEqual(actualBuf, expectedBuf)
-    ) {
+    // Reserve nonce synchronously across the async Web Crypto verification
+    // boundary so concurrent requests with the same receipt cannot race.
+    this.inFlightNonces.add(nonce);
+    let signatureValid: boolean;
+    try {
+      const canonical = `${payer}|${signedResource}|${amount}|${payTo}|${network}|${nonce}|${issuedAtUnix}`;
+      signatureValid = await verifyHmacSha256Hex(secret, canonical, signature);
+    } finally {
+      this.inFlightNonces.delete(nonce);
+    }
+    if (!signatureValid) {
       return { valid: false, reason: 'BAD_SIGNATURE' };
+    }
+
+    // Re-check after await in case another path settled this nonce.
+    const postAwaitExpiry = this.usedNonces.get(nonce);
+    if (postAwaitExpiry !== undefined && postAwaitExpiry > nowUnix) {
+      return { valid: false, reason: 'REPLAYED_NONCE' };
     }
 
     if (this.usedNonces.size >= this.maxTrackedNonces) {
@@ -1101,17 +1209,17 @@ export class AgentTollbooth {
     request: Request,
     payload: unknown,
     options: { contentType: string; cacheSeconds: number },
-  ): Response {
+  ): Promise<Response> {
     const body = JSON.stringify(payload, null, 2);
     return this.textResponse(request, body, options);
   }
 
-  private textResponse(
+  private async textResponse(
     request: Request,
     body: string,
     options: { contentType: string; cacheSeconds: number },
-  ): Response {
-    const etag = `"sha256-${createHash('sha256').update(body).digest('hex')}"`;
+  ): Promise<Response> {
+    const etag = `"sha256-${await sha256Hex(body)}"`;
     const headers = new Headers({
       'Access-Control-Allow-Origin': '*',
       'Cache-Control': `public, max-age=${options.cacheSeconds}`,

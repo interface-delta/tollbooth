@@ -21,7 +21,11 @@ node examples/meandqi-benchmark/run.mjs --verify
 node examples/live-dogfood/run.mjs
 ```
 
-### Run as a reverse-proxy sidecar
+### Run on Cloudflare Workers (recommended for any website)
+
+`@interfacedelta/tollbooth` runs on pure Web Standards (zero `node:*` imports, zero polyfills required). See [`examples/cloudflare-worker/`](./examples/cloudflare-worker/README.md) for a ready-to-deploy `wrangler.toml` + `worker.ts` starter that attaches directly to any Cloudflare zone route (`yourdomain.com/*`) or fronts an external origin.
+
+### Run as a Node reverse-proxy sidecar
 
 ```sh
 ./bin/tollbooth.mjs serve --config tollbooth.config.json --upstream http://127.0.0.1:4000 --port 8787 --ip-header x-real-ip

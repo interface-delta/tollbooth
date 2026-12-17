@@ -170,7 +170,7 @@ try {
   assert.equal(checkoutRes.status, 200);
   const checkoutBody = await checkoutRes.json();
 
-  const sig = createSignedX402PaymentHeader({
+  const sig = await createSignedX402PaymentHeader({
     payer: '0xDogfoodAgent',
     resource:
       'https://products.interfacedelta.com/mcp#read_knowledge_monograph:context-window-tax-2026-12',

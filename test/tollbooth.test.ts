@@ -170,7 +170,7 @@ describe('@interfacedelta/tollbooth standalone suite', () => {
       Buffer.from(challengeHeader, 'base64').toString('utf8'),
     ) as { resource: string };
 
-    const sig = createSignedX402PaymentHeader({
+    const sig = await createSignedX402PaymentHeader({
       payer: '0xBuyer123',
       resource: decodedChallenge.resource,
       amountAtomic: '2000',
@@ -256,13 +256,13 @@ describe('@interfacedelta/tollbooth standalone suite', () => {
       maxTrackedNonces: 2,
     });
     const resource = 'https://capped.example.org/mcp#read_knowledge_monograph:m1';
-    const callWithNonce = (nonce: string) =>
+    const callWithNonce = async (nonce: string) =>
       capped.handleEdge(
         new Request('https://capped.example.org/mcp', {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
-            'payment-signature': createSignedX402PaymentHeader({
+            'payment-signature': await createSignedX402PaymentHeader({
               payer: '0xBuyer',
               resource,
               amountAtomic: '2000',
