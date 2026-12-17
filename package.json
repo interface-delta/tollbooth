@@ -2,14 +2,29 @@
   "name": "@interfacedelta/tollbooth",
   "version": "0.1.0",
   "description": "Zero-dependency standalone edge HTML scraper shield and two-tier (free commerce + x402 metered knowledge) Streamable HTTP MCP server for publishers and merchants.",
-  "license": "UNLICENSED",
-  "private": true,
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "author": "InterfaceDelta, Inc. (https://interfacedelta.com)",
-  "homepage": "https://interfacedelta.com",
+  "homepage": "https://interfacedelta.com/atlas/publishers",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/interface-delta/tollbooth.git"
   },
+  "bugs": {
+    "url": "https://github.com/interface-delta/tollbooth/issues"
+  },
+  "keywords": [
+    "mcp",
+    "x402",
+    "ard",
+    "ai-agents",
+    "bot-defense",
+    "http-402",
+    "cloudflare-workers",
+    "interfacedelta"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22.6.0"
@@ -43,6 +58,7 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
+    "prepublishOnly": "node scripts/build.mjs && node --test test/*.test.ts",
     "test": "node --test test/*.test.ts",
     "benchmark": "node examples/meandqi-benchmark/run.mjs --verify",
     "dogfood": "node examples/live-dogfood/run.mjs"
