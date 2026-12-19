@@ -1,8 +1,20 @@
 # `@interfacedelta/tollbooth`
 
-Zero-dependency, MIT-licensed standalone **Edge HTML Scraper Shield** and **Two-Tier Streamable HTTP MCP Server** (free commerce/checkout attribution + `x402`-metered reference knowledge) for independent publishers and online stores.
+Zero-dependency, open-source (**MIT software license**) standalone **Edge HTML Scraper Shield** and **Two-Tier Streamable HTTP MCP Server** (free commerce/checkout attribution + `x402`-metered reference knowledge) for independent publishers and online stores.
 
 Built by InterfaceDelta, Inc. as a standalone open-source reference completely independent from the neutral [Agent Web Atlas](https://interfacedelta.com/atlas) (InterfaceDelta sells no hosted gateway and routes no customer traffic).
+
+## Try it live in production right now
+
+We dogfood `@interfacedelta/tollbooth` live on our sister publication ([The Rupture Brief Tech](https://tech.rupturebrief.com/)) on Vercel Routing Middleware. You can verify the exact edge behavior yourself in two commands:
+
+```sh
+# Human browsers & classic search crawlers pass straight through (HTTP/2 200)
+curl -i -A "Googlebot/2.1" https://tech.rupturebrief.com/
+
+# Non-search AI HTML fetchers hit HTTP/2 402 at the edge before touching the origin
+curl -i -A "Google-Lens" https://tech.rupturebrief.com/
+```
 
 ## What it does
 
@@ -17,13 +29,20 @@ Built by InterfaceDelta, Inc. as a standalone open-source reference completely i
 - `Google-Lens` and `Meta-ExternalFetcher` do **not** pay `x402` challenges today — when handed a `402` on HTML, they drop the fetch rather than paying. For an independent publisher paying egress for tens of thousands of zero-click fetches per day, dropping unpaid origin HTML renders while preserving classic `Googlebot` and opening an attributed MCP front door for legitimate agent clients is still strictly net-positive.
 - In production, supply a `verifyPayment` callback wired to your own `x402 v2` facilitator rather than using the local test HMAC verifier.
 
-## Quick start
+## Install & Quick start
 
 ```sh
-node scripts/build.mjs
-node --test test/*.test.ts
-node examples/meandqi-benchmark/run.mjs --verify
-node examples/live-dogfood/run.mjs
+npm install @interfacedelta/tollbooth
+```
+
+Or run straight from a fresh clone (Node `>= 22.6`, zero `npm install` required):
+
+```sh
+git clone https://github.com/interface-delta/tollbooth.git
+cd tollbooth
+npm test
+npm run benchmark
+npm run dogfood
 ```
 
 ### Run on Cloudflare Workers (recommended for any website)
@@ -44,4 +63,4 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the three-plane design and local te
 
 ## License
 
-MIT © 2026 InterfaceDelta, Inc. See [LICENSE](./LICENSE).
+MIT software license © 2026 InterfaceDelta, Inc. See [LICENSE](./LICENSE).

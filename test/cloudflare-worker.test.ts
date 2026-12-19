@@ -64,6 +64,22 @@ describe('Cloudflare Worker adapter (@interfacedelta/tollbooth/cloudflare)', () 
     }
   });
 
+  it('emits clean TypeScript declaration files for all exported package entrypoints', () => {
+    for (const rel of [
+      '../dist/index.d.ts',
+      '../dist/node-proxy.d.ts',
+      '../dist/cloudflare-worker.d.ts',
+    ]) {
+      const dts = fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+      assert.ok(dts.length > 100, `${rel} must be emitted`);
+      assert.doesNotMatch(
+        dts,
+        /\.ts['"]/,
+        `${rel} must not contain raw .ts relative specifiers`,
+      );
+    }
+  });
+
   it('intercepts AI HTML scrapers at the edge in Zone Route mode with 0 origin calls and passes humans/Googlebot through', async () => {
     let originCalls = 0;
     const worker = createCloudflareTollboothWorker({

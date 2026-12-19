@@ -1,6 +1,6 @@
 {
   "name": "@interfacedelta/tollbooth",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Zero-dependency standalone edge HTML scraper shield and two-tier (free commerce + x402 metered knowledge) Streamable HTTP MCP server for publishers and merchants.",
   "license": "MIT",
   "publishConfig": {
@@ -59,7 +59,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "prepublishOnly": "node scripts/build.mjs && node --test test/*.test.ts",
-    "test": "node --test test/*.test.ts",
+    "test": "node scripts/build.mjs && node --test test/*.test.ts",
     "benchmark": "node examples/meandqi-benchmark/run.mjs --verify",
     "dogfood": "node examples/live-dogfood/run.mjs"
   }

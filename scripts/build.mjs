@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, '..');
 const srcDir = path.join(pkgRoot, 'src');
+const typesDir = path.join(pkgRoot, 'types');
 const distDir = path.join(pkgRoot, 'dist');
 
 function rewriteTsSpecifiers(jsCode) {
@@ -41,4 +42,13 @@ function transpileTree(fromDir, toDir) {
 
 fs.rmSync(distDir, { recursive: true, force: true });
 const count = transpileTree(srcDir, distDir);
-console.log(`Built ${count} modules into dist/`);
+let dtsCount = 0;
+if (fs.existsSync(typesDir)) {
+  for (const ent of fs.readdirSync(typesDir, { withFileTypes: true })) {
+    if (ent.isFile() && ent.name.endsWith('.d.ts')) {
+      fs.copyFileSync(path.join(typesDir, ent.name), path.join(distDir, ent.name));
+      dtsCount += 1;
+    }
+  }
+}
+console.log(`Built ${count} modules and ${dtsCount} declaration files into dist/`);
