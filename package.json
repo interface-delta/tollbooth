@@ -61,6 +61,6 @@
     "prepublishOnly": "node scripts/build.mjs && node --test test/*.test.ts",
     "test": "node scripts/build.mjs && node --test test/*.test.ts",
     "benchmark": "node examples/meandqi-benchmark/run.mjs --verify",
-    "dogfood": "node examples/live-dogfood/run.mjs"
+    "example:live": "node examples/live-proxy-check/run.mjs"
   }
 }

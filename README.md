@@ -1,65 +1,65 @@
 # `@interfacedelta/tollbooth`
 
-Zero-dependency, open-source (**MIT software license**) standalone **Edge HTML Scraper Shield** and **Two-Tier Streamable HTTP MCP Server** (free commerce/checkout attribution + `x402`-metered reference knowledge) for independent publishers and online stores.
+Open-source (**MIT software license**), zero-dependency middleware that sits in front of any website to block unpaid AI HTML scraping while keeping human visitors and traditional search engines working normally. It also gives compliant AI agents a structured MCP endpoint with two tiers: free store/checkout tools for shopping agents, and metered access for reference content.
 
-Built by InterfaceDelta, Inc. as a standalone open-source reference completely independent from the neutral [Agent Web Atlas](https://interfacedelta.com/atlas) (InterfaceDelta sells no hosted gateway and routes no customer traffic).
+Published by InterfaceDelta, Inc. as a standalone open-source tool, completely separate from our neutral [Agent Web Atlas](https://interfacedelta.com/atlas). InterfaceDelta runs no hosted proxy and routes none of your traffic.
 
-## Try it live in production right now
+## Try it live
 
-We dogfood `@interfacedelta/tollbooth` live on our sister publication ([The Rupture Brief Tech](https://tech.rupturebrief.com/)) on Vercel Routing Middleware. You can verify the exact edge behavior yourself in two commands:
+We run `@interfacedelta/tollbooth` in production on our sister publication, [The Rupture Brief Tech](https://tech.rupturebrief.com/). You can test how it behaves right now with two commands:
 
 ```sh
-# Human browsers & classic search crawlers pass straight through (HTTP/2 200)
+# Human browsers and traditional search crawlers pass straight through (HTTP/2 200)
 curl -i -A "Googlebot/2.1" https://tech.rupturebrief.com/
 
-# Non-search AI HTML fetchers hit HTTP/2 402 at the edge before touching the origin
+# Non-search AI HTML fetchers are stopped before reaching the origin server (HTTP/2 402)
 curl -i -A "Google-Lens" https://tech.rupturebrief.com/
 ```
 
 ## What it does
 
-1. **Stops uncompensated live HTML scraping on Day 1:** Intercepts non-search AI HTML fetchers (`Google-Lens`, `Meta-ExternalFetcher`, `meta-externalagent`, `GPTBot`, `ClaudeBot`, `Bytespider`, `CCBot`, etc.) and behavioral `ETag`-bypass HTML sweeps at the edge before touching your origin server—returning a compact `HTTP 402 Payment Required` JSON pointer (`x402Version: 2` + `Link: </.well-known/ard.json>; rel="ard"`).
-2. **Preserves human traffic and classic search SEO:** Real browsers, social link previewers (`facebookexternalhit`, `Twitterbot`, `Slackbot`), and classic blue-link crawlers (`Googlebot`, `Bingbot`, `DuckDuckBot`, `Applebot`) pass straight through to your origin with `ETag` / `304 Not Modified` intact.
-3. **Exposes an official ARD + MCP Server Card + Streamable HTTP MCP endpoint (`/mcp`):**
-   - **Free Store & Direct Checkout Tier (`$0`):** `search_store_catalog`, `create_direct_checkout`, and `search_knowledge_index` so shopping agents send orders directly to your checkout URL.
-   - **Metered Reference Knowledge Tier (`x402` v2 or Issued `Bearer` Key):** `read_knowledge_monograph` serves clean structured Markdown upon verified `PAYMENT-SIGNATURE` receipt (with fail-closed replay-protected nonces) or partner key.
+1. **Stops unpaid HTML scraping before it hits your server:** Intercepts non-search AI fetchers (`Google-Lens`, `Meta-ExternalFetcher`, `meta-externalagent`, `GPTBot`, `ClaudeBot`, `Bytespider`, `CCBot`, and others) as well as unnamed bots that rapidly download uncached HTML pages while ignoring `ETag` headers. Instead of rendering and sending full HTML pages, it returns a small `HTTP 402 Payment Required` JSON response pointing the client to your `/.well-known/ard.json` and `/mcp` endpoints.
+2. **Leaves human readers and search engines untouched:** Normal web browsers, social media link previews (`facebookexternalhit`, `Twitterbot`, `Slackbot`), and traditional search crawlers (`Googlebot`, `Bingbot`, `DuckDuckBot`, `Applebot`) pass straight through to your existing website with `ETag` / `304 Not Modified` caching preserved.
+3. **Publishes standard agent discovery files and a two-tier MCP server (`/mcp`):**
+   - **Free store and checkout tools (`$0`):** `search_store_catalog`, `create_direct_checkout`, and `search_knowledge_index` let shopping agents find products and send buyers directly to your store's checkout page.
+   - **Metered reference content (`x402` v2 or issued API keys):** `read_knowledge_monograph` returns compact structured Markdown after verifying an `x402` `PAYMENT-SIGNATURE` receipt (with replay protection) or a publisher-issued `Bearer` key.
 
-## Honest Day-1 Reality Check
+## What Tollbooth can and cannot do today
 
-- `Google-Lens` and `Meta-ExternalFetcher` do **not** pay `x402` challenges today — when handed a `402` on HTML, they drop the fetch rather than paying. For an independent publisher paying egress for tens of thousands of zero-click fetches per day, dropping unpaid origin HTML renders while preserving classic `Googlebot` and opening an attributed MCP front door for legitimate agent clients is still strictly net-positive.
-- In production, supply a `verifyPayment` callback wired to your own `x402 v2` facilitator rather than using the local test HMAC verifier.
+- **`Google-Lens` and `Meta-ExternalFetcher` do not pay `HTTP 402` challenges today.** When they receive a `402` on an HTML page, they drop the request rather than paying. For an independent website paying hosting and bandwidth costs for tens of thousands of automated page downloads that send no readers back, stopping those unpaid HTML downloads while keeping `Googlebot` intact and offering a structured `/mcp` interface for compliant agents is still immediately useful.
+- **Payment verification in production:** The included HMAC receipt verifier is only for local testing. For real payments in production, pass a `verifyPayment` callback connected to your `x402` v2 facilitator.
 
-## Install & Quick start
+## Install and quick start
 
 ```sh
 npm install @interfacedelta/tollbooth
 ```
 
-Or run straight from a fresh clone (Node `>= 22.6`, zero `npm install` required):
+Or clone the repository and run everything locally with zero dependencies (requires Node `>= 22.6`, no `npm install` needed):
 
 ```sh
 git clone https://github.com/interface-delta/tollbooth.git
 cd tollbooth
 npm test
 npm run benchmark
-npm run dogfood
+npm run example:live
 ```
 
-### Run on Cloudflare Workers (recommended for any website)
+### Deploy on Cloudflare Workers (works in front of any website)
 
-`@interfacedelta/tollbooth` runs on pure Web Standards (zero `node:*` imports, zero polyfills required). See [`examples/cloudflare-worker/`](./examples/cloudflare-worker/README.md) for a ready-to-deploy `wrangler.toml` + `worker.ts` starter that attaches directly to any Cloudflare zone route (`yourdomain.com/*`) or fronts an external origin.
+`@interfacedelta/tollbooth` uses standard Web APIs only (no Node-specific imports or polyfills). See [`examples/cloudflare-worker/`](./examples/cloudflare-worker/README.md) for a starter `wrangler.toml` and `worker.ts` that attaches directly to any Cloudflare domain (`yourdomain.com/*`) or fronts an external origin server.
 
-### Run as a Node reverse-proxy sidecar
+### Run as a standalone Node reverse proxy
 
 ```sh
 ./bin/tollbooth.mjs serve --config tollbooth.config.json --upstream http://127.0.0.1:4000 --port 8787 --ip-header x-real-ip
 ```
 
-## Check your own domain live (free)
+## Check your own website (free)
 
-Inspect your site's public `robots.txt` crawler rules, W3C `TDMRep`, `ai.txt`, `ETag` caching headers, and declared MCP/ARD entry points live at **https://interfacedelta.com/atlas/publishers**.
+You can inspect any domain's public `robots.txt` crawler rules, W3C `TDMRep` reservations, `ai.txt`, `ETag` caching headers, and declared MCP/ARD endpoints at **https://interfacedelta.com/atlas/publishers**.
 
-See [ARCHITECTURE.md](./ARCHITECTURE.md) for the three-plane design and local test harness notes.
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for the full design and local testing details.
 
 ## License
 

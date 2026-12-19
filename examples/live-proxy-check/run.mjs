@@ -1,13 +1,12 @@
 /**
- * Live CLI subprocess dogfood test:
- * 1. Fetches a real live public page from https://products.interfacedelta.com/
- *    (our own real InterfaceDelta, Inc. portfolio property) into an upstream
- *    origin server without mutating Production DNS.
- * 2. Spawns the compiled standalone `./bin/tollbooth.mjs serve` CLI binary as a
- *    real OS child process in front of that upstream server.
- * 3. Exercises Google-Lens, Meta-ExternalFetcher, Googlebot, human ETag
- *    revalidation, ARD/Server-Card discovery, free product lookup, and
- *    x402-paid monograph reads end-to-end over real TCP sockets.
+ * End-to-end CLI proxy check:
+ * 1. Fetches a real live public HTML page from https://interfacedelta.com/
+ *    into a local upstream origin server without touching production DNS.
+ * 2. Starts the compiled standalone `./bin/tollbooth.mjs serve` CLI binary as a
+ *    child process in front of that upstream server.
+ * 3. Exercises Google-Lens, Meta-ExternalFetcher, human ETag revalidation,
+ *    ARD discovery, free product lookup, and x402-paid monograph reads
+ *    end-to-end over real TCP sockets.
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -22,9 +21,9 @@ import { createSignedX402PaymentHeader } from '../../dist/index.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const binPath = path.resolve(__dirname, '../../bin/tollbooth.mjs');
 
-const liveProductsRes = await fetch('https://products.interfacedelta.com/');
-const liveProductsHtml = Buffer.from(await liveProductsRes.arrayBuffer());
-const liveEtag = `"dogfood-${createHash('sha256').update(liveProductsHtml).digest('hex').slice(0, 16)}"`;
+const livePageRes = await fetch('https://interfacedelta.com/');
+const livePageHtml = Buffer.from(await livePageRes.arrayBuffer());
+const liveEtag = `"mirror-${createHash('sha256').update(livePageHtml).digest('hex').slice(0, 16)}"`;
 
 let originHits = 0;
 const upstreamServer = createServer((req, res) => {
@@ -36,51 +35,51 @@ const upstreamServer = createServer((req, res) => {
   }
   res.writeHead(200, {
     'content-type': 'text/html; charset=utf-8',
-    'content-length': String(liveProductsHtml.length),
+    'content-length': String(livePageHtml.length),
     etag: liveEtag,
   });
-  res.end(liveProductsHtml);
+  res.end(livePageHtml);
 });
 
 await new Promise((resolve) => upstreamServer.listen(0, '127.0.0.1', resolve));
 const upstreamPort = upstreamServer.address().port;
 
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tollbooth-dogfood-'));
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tollbooth-live-check-'));
 const configPath = path.join(tmpDir, 'tollbooth.config.json');
-const secret = 'dogfood-hmac-secret-2026-12-16';
+const secret = 'local-example-hmac-secret-2026';
 fs.writeFileSync(
   configPath,
   JSON.stringify(
     {
-      publicOrigin: 'https://products.interfacedelta.com',
-      publisherName: 'InterfaceDelta, Inc. Products (Live Dogfood Mirror)',
+      publicOrigin: 'https://example-publisher.test',
+      publisherName: 'Example Publisher (Local Mirror Check)',
       governanceUrl: 'https://interfacedelta.com/terms',
       pricing: {
         network: 'eip155:8453',
         asset: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
         payTo: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
-        amountAtomic: '1000',
+        amountAtomic: '5000',
         receiptHmacSecret: secret,
       },
       catalog: [
         {
-          sku: 'TRL-PRO-SEPA',
-          name: 'TractLine SE PA & NJ Commercial Ledger Subscription',
-          category: 'Data Ledgers',
-          summary: 'Daily-hashed commercial filings, Act 247 plans & zoning dockets.',
-          priceCents: 14900,
+          sku: 'GUIDE-EDITION-01',
+          name: 'Annual Print & Reference Edition',
+          category: 'Publications',
+          summary: 'Direct subscription from the publisher store.',
+          priceCents: 4900,
           currency: 'USD',
           inStock: true,
-          productUrl: 'https://tractlinedata.com',
+          productUrl: 'https://example-publisher.test/store/guide-edition-01',
         },
       ],
       monographs: [
         {
           id: 'context-window-tax-2026-12',
           path: '/research/context-window-tax',
-          title: 'The MCP Context-Window Tax & Core Agent Vitals (Executive Brief)',
+          title: 'The MCP Context-Window Tax (Summary)',
           category: 'Benchmarks',
-          summary: 'Empirical Turn-0 token footprint and handshake measurements across public MCP servers.',
+          summary: 'Turn-0 token footprint and latency measurements across public MCP servers.',
           markdownBody:
             '## Key Findings\n- 48.7x Turn-0 token spread across live financial MCP servers.\n- Pre-flight compact summaries cut Turn-0 bills by 10.7x-13.3x.',
         },
@@ -132,13 +131,13 @@ try {
   assert.equal(metaRes.status, 402);
   assert.equal(originHits, 0);
 
-  // 2. Real human visitor & Googlebot pass straight through to live mirror HTML
+  // 2. Real human visitor passes straight through to mirrored HTML
   const humanRes = await fetch(`${proxyUrl}/`, {
     headers: { 'user-agent': 'Mozilla/5.0 Chrome/134.0.0.0', 'x-real-ip': '203.0.113.12' },
   });
   assert.equal(humanRes.status, 200);
   const html = await humanRes.text();
-  assert.ok(html.includes('InterfaceDelta, Inc.'));
+  assert.ok(html.includes('InterfaceDelta'));
   assert.equal(originHits, 1);
 
   const human304 = await fetch(`${proxyUrl}/`, {
@@ -163,7 +162,7 @@ try {
       method: 'tools/call',
       params: {
         name: 'create_direct_checkout',
-        arguments: { items: [{ sku: 'TRL-PRO-SEPA', quantity: 1 }] },
+        arguments: { items: [{ sku: 'GUIDE-EDITION-01', quantity: 1 }] },
       },
     }),
   });
@@ -171,10 +170,10 @@ try {
   const checkoutBody = await checkoutRes.json();
 
   const sig = await createSignedX402PaymentHeader({
-    payer: '0xDogfoodAgent',
+    payer: '0xExampleAgent',
     resource:
-      'https://products.interfacedelta.com/mcp#read_knowledge_monograph:context-window-tax-2026-12',
-    amountAtomic: '1000',
+      'https://example-publisher.test/mcp#read_knowledge_monograph:context-window-tax-2026-12',
+    amountAtomic: '5000',
     payTo: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
     network: 'eip155:8453',
     secret,
@@ -198,8 +197,8 @@ try {
   console.log(
     JSON.stringify(
       {
-        dogfoodProperty: 'https://products.interfacedelta.com/ (live HTML mirror behind ./bin/tollbooth.mjs)',
-        liveHtmlMirrorBytes: liveProductsHtml.length,
+        mirroredPage: 'https://interfacedelta.com/ (behind ./bin/tollbooth.mjs)',
+        mirroredHtmlBytes: livePageHtml.length,
         googleLensStatus: lensRes.status,
         metaExternalFetcherStatus: metaRes.status,
         originHitsDuringBotProbes: 0,

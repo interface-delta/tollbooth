@@ -66,7 +66,7 @@ describe('@interfacedelta/tollbooth standalone suite', () => {
     assert.equal(origin.stats.fullHtmlRenders, 0);
   });
 
-  it('preserves classic Googlebot, social link unfurlers, and human ETag 304 caching', async () => {
+  it('preserves classic Googlebot, social media link previews, and human ETag 304 caching', async () => {
     origin.resetStats();
     const gbot = await fetch(`${proxy.url}/herb-database/ginseng`, {
       headers: {
